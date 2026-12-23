@@ -1,37 +1,7 @@
 import ase
-import numpy as np
 from rdkit import Chem
 
-from molify.constants import GraphAttr
 from molify.utils import conformers2ase, embed_conformers
-
-_PF6_SMILES = "F[P-](F)(F)(F)(F)F"
-
-
-def get_pf6() -> ase.Atoms:
-    directions = np.array(
-        [
-            [1, 0, 0],
-            [-1, 0, 0],
-            [0, 1, 0],
-            [0, -1, 0],
-            [0, 0, 1],
-            [0, 0, -1],
-        ]
-    )
-    p_position = np.zeros(3, dtype=float)
-    f_positions = directions * 1.57
-
-    positions = [p_position] + list(f_positions)
-    symbols = ["P"] + ["F"] * 6
-
-    atoms = ase.Atoms(symbols=symbols, positions=positions)
-
-    atoms.info[GraphAttr.CONNECTIVITY] = [(0, i, 1.0) for i in range(1, 7)]
-    atoms.info[GraphAttr.SMILES] = _PF6_SMILES
-    atoms.set_initial_charges([-1] + [0] * 6)
-
-    return atoms
 
 
 def parse_smiles(smiles: str) -> Chem.Mol:
@@ -44,24 +14,6 @@ def parse_smiles(smiles: str) -> Chem.Mol:
     remover = Chem.RemoveHsParameters()
     remover.removeMapped = False
     return Chem.AddHs(Chem.RemoveHs(mol, remover))
-
-
-def _is_pf6(mol: Chem.Mol) -> bool:
-    mol = Chem.Mol(mol)
-    for atom in mol.GetAtoms():
-        atom.SetAtomMapNum(0)
-    return Chem.MolToSmiles(mol) == _PF6_SMILES
-
-
-def _place_pf6(mol: Chem.Mol, numConfs: int) -> None:  # noqa N803
-    """Give ``mol`` the coordinates of :func:`get_pf6` in its own atom order."""
-    phosphorus, *fluorines = get_pf6().positions
-    conformer = Chem.Conformer(mol.GetNumAtoms())
-    for atom in mol.GetAtoms():
-        position = phosphorus if atom.GetSymbol() == "P" else fluorines.pop(0)
-        conformer.SetAtomPosition(atom.GetIdx(), position)
-    for _ in range(numConfs):
-        mol.AddConformer(conformer, assignId=True)
 
 
 def smiles2atoms(
@@ -146,8 +98,8 @@ def smiles2conformers(
 
     Notes
     -----
-    Special handling is included for PF6- (hexafluorophosphate) which
-    is treated as a special case.
+    An atom with six single-atom ligands, such as phosphorus in PF6-, is
+    embedded as an octahedral center.
 
     Each Atoms object in the returned list includes:
     - Atomic positions
@@ -158,10 +110,9 @@ def smiles2conformers(
     - Atom map numbers in ``arrays["atom_map"]`` when present, 0 for atoms
       without one
 
-    Atoms keep the order of the SMILES string, except in PF6- without atom map
-    numbers, where phosphorus comes first. Hydrogens without an atom map number
-    follow at the end; hydrogens with one, as in ``[H:2][O:1]C``, keep their
-    place.
+    Atoms keep the order of the SMILES string. Hydrogens without an atom map
+    number follow at the end; hydrogens with one, as in ``[H:2][O:1]C``, keep
+    their place.
 
     A bracket atom has only the hydrogens it states: ``[CH3:1]`` is a methyl
     group, ``[C:1]`` a bare carbon atom. In SMARTS, ``[C:1]`` is any aliphatic
@@ -181,12 +132,5 @@ def smiles2conformers(
     [3, 1, 2]
     """
     mol = parse_smiles(smiles)
-    if _is_pf6(mol):
-        if not any(atom.GetAtomMapNum() for atom in mol.GetAtoms()):
-            return [get_pf6()] * numConfs
-        _place_pf6(mol, numConfs)
-    else:
-        embed_conformers(
-            mol, smiles, numConfs, randomSeed, maxAttempts, useRandomCoords
-        )
+    embed_conformers(mol, smiles, numConfs, randomSeed, maxAttempts, useRandomCoords)
     return conformers2ase(mol, smiles)

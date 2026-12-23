@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from rdkit import Chem
 
-from molify import ase2rdkit, smiles2atoms, smiles2conformers
+from molify import ase2rdkit, rdkit2ase, smiles2atoms, smiles2conformers
 
 
 def test_smiles2conformers():
@@ -124,3 +124,27 @@ def test_smiles2conformers_embeds_long_chains_from_random_coords():
     frames = smiles2conformers("C" * 56, numConfs=2, useRandomCoords=True)
     assert [atoms.get_chemical_formula() for atoms in frames] == ["C56H114"] * 2
     assert not np.allclose(frames[0].positions, frames[1].positions)
+
+
+@pytest.mark.parametrize("use_random_coords", [True, False])
+@pytest.mark.parametrize(
+    ("smiles", "center"),
+    [
+        ("F[P-](F)(F)(F)(F)F", 1),
+        ("[P-](F)(F)(F)(F)(F)F", 0),
+        ("[F:2][P-:1]([F:3])([F:4])([F:5])([F:6])[F:7]", 1),
+        ("[Li+].F[P-](F)(F)(F)(F)F", 2),
+        ("F[Sb-](F)(F)(F)(F)F", 1),
+        ("F[Si-2](F)(F)(F)(F)F", 1),
+    ],
+)
+def test_six_single_atom_ligands_are_octahedral(smiles, center, use_random_coords):
+    frames = smiles2conformers(smiles, numConfs=20, useRandomCoords=use_random_coords)
+    frames.append(rdkit2ase(Chem.MolFromSmiles(smiles)))
+    for atoms in frames:
+        ligands = [i for i, symbol in enumerate(atoms.symbols) if symbol == "F"]
+        angles = [
+            atoms.get_angle(i, center, j) for i, j in itertools.combinations(ligands, 2)
+        ]
+        np.testing.assert_allclose(sorted(angles), [90] * 12 + [180] * 3, atol=10)
+        assert len(ase2rdkit(atoms).GetAtomWithIdx(center).GetNeighbors()) == 6
