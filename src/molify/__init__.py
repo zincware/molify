@@ -7,6 +7,7 @@ from molify.networkx2x import networkx2ase, networkx2rdkit
 from molify.pack import pack
 from molify.rdkit2x import rdkit2ase, rdkit2networkx
 from molify.repeat import repeat
+from molify.selector import AtomSelector, SMARTSSelector
 from molify.smiles2x import smiles2atoms, smiles2conformers
 from molify.substructure import (
     get_substructures,
@@ -46,4 +47,7 @@ __all__ = [
     "networkx2ase",
     #
     "get_centers_of_mass",
+    #
+    "AtomSelector",
+    "SMARTSSelector",
 ]
