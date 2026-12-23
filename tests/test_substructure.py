@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 from rdkit import Chem
 
@@ -85,6 +86,96 @@ def test_iter_fragments_keeps_unbonded_atoms():
     fragments = list(molify.iter_fragments(box))
 
     assert [f.get_chemical_formula() for f in fragments] == ["H2O", "Li"]
+
+
+@pytest.fixture
+def mixed_box():
+    """Two waters, a lithium ion and two acetic acids with their source molecules."""
+    species = [molify.smiles2conformers(s, 1) for s in ("O", "[Li+]", "CC(=O)O")]
+    counts = [2, 1, 2]
+    box = molify.pack(species, counts, density=800)
+    sources = [s[0] for s, count in zip(species, counts) for _ in range(count)]
+    return box, sources
+
+
+def test_iter_fragments_connectivity(mixed_box):
+    box, sources = mixed_box
+    n_bonds = len(box.info["connectivity"])
+
+    fragments = list(molify.iter_fragments(box))
+
+    assert len(fragments) == len(sources)
+    for fragment, source in zip(fragments, sources):
+        assert fragment.info["connectivity"] == source.info["connectivity"]
+        assert Chem.MolToSmiles(molify.ase2rdkit(fragment)) == Chem.MolToSmiles(
+            molify.ase2rdkit(source)
+        )
+    assert len(box.info["connectivity"]) == n_bonds
+
+
+def test_iter_fragments_interleaved_molecules(mixed_box):
+    box, _ = mixed_box
+    order = np.random.default_rng(0).permutation(len(box))
+    new_index = np.argsort(order)
+    shuffled = box[order]
+    shuffled.info["connectivity"] = [
+        (int(new_index[i]), int(new_index[j]), bond_order)
+        for i, j, bond_order in box.info["connectivity"]
+    ]
+
+    def molecules(atoms):
+        return sorted(
+            Chem.MolToSmiles(molify.ase2rdkit(fragment))
+            for fragment in molify.iter_fragments(atoms)
+        )
+
+    assert molecules(shuffled) == molecules(box)
+
+
+def test_iter_fragments_original_index_and_smiles():
+    atoms = molify.smiles2atoms("O.CCO")
+    atoms.info["original_index"] = list(range(100, 100 + len(atoms)))
+
+    water, ethanol = molify.iter_fragments(atoms)
+
+    assert water.info["original_index"] == [100, 104, 105]
+    assert ethanol.info["original_index"] == [101, 102, 103, *range(106, 112)]
+    assert "smiles" not in water.info
+    assert "smiles" not in ethanol.info
+    assert atoms.info["smiles"] == "O.CCO"
+
+
+def test_get_substructures_connectivity(mixed_box):
+    box, _ = mixed_box
+
+    carboxyls = molify.get_substructures(box, "[CX3](=O)[OX2]")
+    assert [f.info["connectivity"] for f in carboxyls] == [
+        [(0, 1, 2.0), (0, 2, 1.0)]
+    ] * 2
+
+    oxygens = molify.get_substructures(box, "[#8]")
+    assert [f.info["connectivity"] for f in oxygens] == [[]] * 6
+
+
+def test_get_substructures_renumbers_in_match_order():
+    atoms = molify.smiles2atoms("CC(=O)O")
+    atoms.info["original_index"] = list(range(10, 10 + len(atoms)))
+
+    (match,) = molify.get_substructures(atoms, "O=CC")
+
+    assert match.get_chemical_symbols() == ["O", "C", "C"]
+    assert match.info["original_index"] == [12, 11, 10]
+    assert match.info["connectivity"] == [(2, 1, 1.0), (1, 0, 2.0)]
+    assert "smiles" not in match.info
+
+
+def test_get_substructures_without_connectivity():
+    atoms = molify.smiles2atoms("CCO")
+    del atoms.info["connectivity"]
+
+    (oxygen,) = molify.get_substructures(atoms, "[#8]", suggestions=["CCO"])
+
+    assert "connectivity" not in oxygen.info
 
 
 def test_bmim_bf4_no_info():

@@ -1,4 +1,5 @@
 import typing as tp
+from collections.abc import Iterable, Iterator, Sequence
 
 import ase
 import matplotlib.pyplot as plt
@@ -7,8 +8,8 @@ from rdkit import Chem
 from rdkit.Chem import Draw
 
 from molify.ase2x import ase2rdkit
-from molify.constants import GraphAttr
-from molify.utils import fragment_indices
+from molify.constants import GraphAttr, NodeAttr
+from molify.utils import fragment_indices, read_connectivity
 
 
 def match_substructure(  # noqa: C901
@@ -234,6 +235,39 @@ def group_matches_by_fragment(
     return result
 
 
+def _split_atoms(
+    atoms: ase.Atoms, groups: Iterable[Sequence[int]]
+) -> Iterator[ase.Atoms]:
+    """Slice ``atoms`` into groups, together with the ``info`` of their atoms.
+
+    ``atoms[group]`` alone copies ``info`` unchanged, indexed against ``atoms``.
+    """
+    original_index = atoms.info.get(NodeAttr.ORIGINAL_INDEX)
+    bonds = None
+    if GraphAttr.CONNECTIVITY in atoms.info:
+        bonds = read_connectivity(atoms)
+        bonds_of_atom = [[] for _ in range(len(atoms))]
+        for bond_index, (i, _, _) in enumerate(bonds):
+            bonds_of_atom[i].append(bond_index)
+
+    for group in groups:
+        fragment = atoms[list(group)]
+        fragment.info.pop(GraphAttr.SMILES, None)
+        if original_index is not None:
+            fragment.info[NodeAttr.ORIGINAL_INDEX] = [
+                int(original_index[i]) for i in group
+            ]
+        if bonds is not None:
+            new_index = {old: new for new, old in enumerate(group)}
+            candidates = sorted(k for i in group for k in bonds_of_atom[i])
+            fragment.info[GraphAttr.CONNECTIVITY] = [
+                (new_index[i], new_index[j], order)
+                for i, j, order in (bonds[k] for k in candidates)
+                if j in new_index
+            ]
+        yield fragment
+
+
 def get_substructures(
     atoms: ase.Atoms,
     pattern: str,
@@ -258,6 +292,9 @@ def get_substructures(
     -------
     list[ase.Atoms]
         List of ASE Atoms objects, each containing one matched substructure.
+        ``info['connectivity']`` holds the bonds among its own atoms, in its own
+        atom indices. ``info['original_index']`` is reduced to its atoms and
+        ``info['smiles']`` is removed.
 
     Examples
     --------
@@ -270,7 +307,7 @@ def get_substructures(
     """
     mol = ase2rdkit(atoms, **kwargs)
     matches = match_substructure(mol, pattern)
-    return [atoms[list(match)] for match in matches]
+    return list(_split_atoms(atoms, matches))
 
 
 def iter_fragments(atoms: ase.Atoms) -> list[ase.Atoms]:
@@ -287,7 +324,10 @@ def iter_fragments(atoms: ase.Atoms) -> list[ase.Atoms]:
     Yields
     ------
     ase.Atoms
-        Each connected component (fragment) in the input structure.
+        Each connected component (fragment) in the input structure. With a
+        'connectivity' field, the fragment's ``info['connectivity']`` holds its
+        own bonds in its own atom indices, ``info['original_index']`` is reduced
+        to its atoms and ``info['smiles']`` is removed.
 
     Raises
     ------
@@ -307,8 +347,7 @@ def iter_fragments(atoms: ase.Atoms) -> list[ase.Atoms]:
     ['H2O', 'H2O', 'C2H6O']
     """
     if GraphAttr.CONNECTIVITY in atoms.info:
-        for indices in fragment_indices(atoms):
-            yield atoms[indices]
+        yield from _split_atoms(atoms, fragment_indices(atoms))
     else:
         for molecule in separate(atoms):
             yield molecule
