@@ -37,7 +37,7 @@ def compress(
             raise ValueError("No connectivity info found for freeze_molecules=True")
         fragments = fragment_indices(atoms)
         new_cell = Cell.new(new_dimensions)
-        t_mat = np.linalg.solve(atoms.get_cell().T, new_cell.T)
+        t_mat = np.linalg.solve(atoms.cell, new_cell)
 
         positions = atoms.get_positions()
         for fragment in fragments:
