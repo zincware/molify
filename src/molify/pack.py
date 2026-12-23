@@ -18,7 +18,7 @@ OBJ_OR_STR = t.Union[str, Chem.rdchem.Mol, ase.Atoms]
 OBJ_OR_STR_OR_LIST = t.Union[OBJ_OR_STR, t.List[t.Tuple[OBJ_OR_STR, float]]]
 FORMAT = t.Literal["pdb", "xyz"]
 
-# All but atom_map are the defaults ASE uses when it writes a PDB file.
+# Defaults ASE uses when it writes a PDB file, plus a zero atom-map default.
 _ARRAY_DEFAULTS = {
     "occupancy": 1.0,
     "bfactor": 0.0,
