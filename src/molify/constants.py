@@ -18,6 +18,7 @@ class NodeAttr(StrEnum):
     ATOMIC_NUMBER = "atomic_number"
     ORIGINAL_INDEX = "original_index"
     CHARGE = "charge"
+    ATOM_MAP = "atom_map"
 
 
 class EdgeAttr(StrEnum):

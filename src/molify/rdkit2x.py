@@ -2,8 +2,8 @@ import ase
 import networkx as nx
 from rdkit import Chem
 
-from molify.constants import EdgeAttr, GraphAttr, NodeAttr
-from molify.utils import embed_conformers
+from molify.constants import EdgeAttr, NodeAttr
+from molify.utils import conformers2ase, embed_conformers
 
 
 def rdkit2ase(
@@ -32,6 +32,8 @@ def rdkit2ase(
         - Atomic numbers from molecular structure
         - Connectivity information in atoms.info
         - Formal charges if present
+        - Atom map numbers in ``atoms.arrays["atom_map"]`` if present, 0 for
+          atoms without one
         - SMILES string in atoms.info
 
     Raises
@@ -53,23 +55,8 @@ def rdkit2ase(
 
     smiles = Chem.MolToSmiles(mol)
     mol = Chem.AddHs(mol)
-    charges = [atom.GetFormalCharge() for atom in mol.GetAtoms()]
     embed_conformers(mol, smiles, 1, seed, 0, useRandomCoords)
-
-    atoms = ase.Atoms(
-        positions=mol.GetConformer().GetPositions(),
-        numbers=[atom.GetAtomicNum() for atom in mol.GetAtoms()],
-    )
-    atoms.info[GraphAttr.SMILES] = smiles
-    atoms.info[GraphAttr.CONNECTIVITY] = []
-    for bond in mol.GetBonds():
-        a1 = bond.GetBeginAtomIdx()
-        a2 = bond.GetEndAtomIdx()
-        order = bond.GetBondTypeAsDouble()
-        atoms.info[GraphAttr.CONNECTIVITY].append((a1, a2, order))
-
-    if any(charge != 0 for charge in charges):
-        atoms.set_initial_charges(charges)
+    atoms = conformers2ase(mol, smiles)[0]
 
     if all(atom.HasProp(NodeAttr.ORIGINAL_INDEX) for atom in mol.GetAtoms()):
         atoms.info[NodeAttr.ORIGINAL_INDEX] = [
@@ -96,6 +83,8 @@ def rdkit2networkx(mol: Chem.Mol) -> nx.Graph:
             * atomic_number (int): Atomic number
             * original_index (int): RDKit atom index
             * charge (int): Formal charge
+            * atom_map (int): Atom map number, 0 for atoms without one. Only
+              set if ``mol`` has atom map numbers
         Edges contain:
             * bond_order (float): Bond order (1.0, 1.5, 2.0, or 3.0)
 
@@ -120,6 +109,7 @@ def rdkit2networkx(mol: Chem.Mol) -> nx.Graph:
     """
     mol = Chem.AddHs(mol)
     graph = nx.Graph()
+    has_atom_map = any(atom.GetAtomMapNum() for atom in mol.GetAtoms())
     for atom in mol.GetAtoms():
         original_index = (
             atom.GetIntProp(NodeAttr.ORIGINAL_INDEX)
@@ -134,6 +124,8 @@ def rdkit2networkx(mol: Chem.Mol) -> nx.Graph:
                 NodeAttr.CHARGE: atom.GetFormalCharge(),
             },
         )
+        if has_atom_map:
+            graph.nodes[atom.GetIdx()][NodeAttr.ATOM_MAP] = atom.GetAtomMapNum()
 
     for bond in mol.GetBonds():
         bond_type = bond.GetBondType()

@@ -17,6 +17,7 @@ def networkx2ase(graph: nx.Graph) -> ase.Atoms:
             * position (numpy.ndarray): Cartesian coordinates
             * atomic_number (int): Element atomic number
             * charge (float, optional): Formal charge
+            * atom_map (int, optional): Atom map number
         Edge attributes must include:
             * bond_order (float): Bond order
         Optional graph attributes:
@@ -29,6 +30,7 @@ def networkx2ase(graph: nx.Graph) -> ase.Atoms:
         The resulting Atoms object with:
             * Atomic positions and numbers
             * Initial charges if present in graph
+            * ``arrays["atom_map"]`` if present in graph, 0 for nodes without it
             * Connectivity information stored in atoms.info
             * PBC and cell if present in graph
 
@@ -58,6 +60,10 @@ def networkx2ase(graph: nx.Graph) -> ase.Atoms:
         pbc=graph.graph.get(GraphAttr.PBC, False),
         cell=graph.graph.get(GraphAttr.CELL, None),
     )
+
+    if any(NodeAttr.ATOM_MAP in graph.nodes[n] for n in graph.nodes):
+        atom_map = [graph.nodes[n].get(NodeAttr.ATOM_MAP, 0) for n in graph.nodes]
+        atoms.set_array(NodeAttr.ATOM_MAP.value, np.array(atom_map))
 
     connectivity = []
     for u, v, data in graph.edges(data=True):
@@ -91,6 +97,7 @@ def networkx2rdkit(graph: nx.Graph, suggestions: list[str] | None = None) -> Che
         Node attributes:
             * atomic_number (int): Element atomic number
             * charge (float, optional): Formal charge
+            * atom_map (int, optional): Atom map number
 
         Edge attributes:
             * bond_order (float or None): Bond order. If None, will be determined
@@ -105,7 +112,7 @@ def networkx2rdkit(graph: nx.Graph, suggestions: list[str] | None = None) -> Che
     rdkit.Chem.Mol
         The resulting RDKit molecule with:
             * Atoms and bonds from the graph
-            * Formal charges if specified
+            * Formal charges and atom map numbers if specified
             * All bond orders determined
             * Sanitized molecular structure
 
@@ -176,6 +183,7 @@ def networkx2rdkit(graph: nx.Graph, suggestions: list[str] | None = None) -> Che
 
         atom = Chem.Atom(int(atomic_number))
         atom.SetFormalCharge(int(charge))
+        atom.SetAtomMapNum(int(attributes.get(NodeAttr.ATOM_MAP, 0)))
         original_index = attributes.get(NodeAttr.ORIGINAL_INDEX)
         if original_index is not None:
             atom.SetIntProp(NodeAttr.ORIGINAL_INDEX, int(original_index))
