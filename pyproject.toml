@@ -13,7 +13,7 @@ dependencies = [
     "matplotlib>=3.10.1",
     "networkx>=3.4.2",
     "packmol>=21.1.2",
-    "rdkit>=2024",
+    "rdkit>=2025.9.2",
     "typer>=0.27.1",
     "typing-extensions>=4.15.0",
 ]

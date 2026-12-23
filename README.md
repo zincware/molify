@@ -37,6 +37,17 @@ print(atoms)
 >>> Atoms(symbols='OH2', pbc=False)
 ```
 
+## Reactions
+
+`molify.reaction2atoms` reads a reaction SMILES with atom map numbers and returns reactants and products with the same atom order.
+The two structures are not aligned.
+
+```py
+from molify import reaction2atoms
+
+keto, enol = reaction2atoms("[H:4][CH2:1][CH:2]=[O:3]>>[CH2:1]=[CH:2][O:3][H:4]")
+```
+
 ## Command Line Interface
 
 Commands mirror the molify functions and write to standard output. `--format`
