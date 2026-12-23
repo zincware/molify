@@ -64,6 +64,24 @@ def _place_pf6(mol: Chem.Mol, numConfs: int) -> None:  # noqa N803
         mol.AddConformer(conformer, assignId=True)
 
 
+def embed_atoms(
+    mol: Chem.Mol,
+    smiles: str,
+    numConfs: int,  # noqa N803
+    randomSeed: int,  # noqa N803
+    maxAttempts: int,  # noqa N803
+    useRandomCoords: bool,  # noqa N803
+) -> list[ase.Atoms]:
+    """Embed ``mol`` and return its conformers in the atom order of ``mol``."""
+    if _is_pf6(mol):
+        _place_pf6(mol, numConfs)
+    else:
+        embed_conformers(
+            mol, smiles, numConfs, randomSeed, maxAttempts, useRandomCoords
+        )
+    return conformers2ase(mol, smiles)
+
+
 def smiles2atoms(
     smiles: str,
     seed: int = 42,
@@ -181,12 +199,6 @@ def smiles2conformers(
     [3, 1, 2]
     """
     mol = parse_smiles(smiles)
-    if _is_pf6(mol):
-        if not any(atom.GetAtomMapNum() for atom in mol.GetAtoms()):
-            return [get_pf6()] * numConfs
-        _place_pf6(mol, numConfs)
-    else:
-        embed_conformers(
-            mol, smiles, numConfs, randomSeed, maxAttempts, useRandomCoords
-        )
-    return conformers2ase(mol, smiles)
+    if _is_pf6(mol) and not any(atom.GetAtomMapNum() for atom in mol.GetAtoms()):
+        return [get_pf6()] * numConfs
+    return embed_atoms(mol, smiles, numConfs, randomSeed, maxAttempts, useRandomCoords)
