@@ -51,6 +51,20 @@ def test_both_sides_share_one_atom_order(reaction, symbols, atom_map):
         assert atoms.info["smiles"] == smiles
 
 
+@pytest.mark.parametrize(
+    "reaction",
+    [
+        "([Na+:1].[Cl-:2])>>[Na:1][Cl:2]",
+        "[Na+:1].[Cl-:2]>>[Na:1][Cl:2] |f:0.1|",
+    ],
+)
+def test_reads_fragment_groups(reaction):
+    reactant, product = molify.reaction2atoms(reaction)
+    assert reactant.info["smiles"] == "[Na+:1].[Cl-:2]"
+    assert product.info["smiles"] == "[Na:1][Cl:2]"
+    assert str(reactant.symbols) == str(product.symbols) == "NaCl"
+
+
 @pytest.mark.parametrize("reaction", [CLAISEN, DIELS_ALDER, SN2, ZINC_AMMINE])
 def test_hydrogens_stay_on_their_atom(reaction):
     reactant, product = molify.reaction2atoms(reaction)
@@ -92,11 +106,12 @@ def test_seed_sets_the_conformers():
 @pytest.mark.parametrize(
     ("reaction", "message"),
     [
-        ("[CH4:1]", "expected 'reactants>>products', got '[CH4:1]'"),
-        ("[CH4:1]>>", "expected 'reactants>>products', got '[CH4:1]>>'"),
-        ("[CH4:1]>>[CH4:1]>>[CH4:1]", "expected 'reactants>>products'"),
-        ("[CH4:1]>O>[CH4:1]", "agents are not supported, remove 'O'"),
-        ("[CH4:1]>>[CH4:1", "rdkit cannot parse SMILES '[CH4:1'"),
+        ("[CH4:1]", "a reaction requires at least two > characters"),
+        ("[CH4:1]>>", "reactants or products are missing in '[CH4:1]>>'"),
+        ("[CH4:1]>>[CH4:1]>>[CH4:1]", "multi-step reactions not supported"),
+        ("[CH4:1]>O>[CH4:1]", "agents are not supported, remove them from"),
+        ("[CH4:1]>>[CH4:1", "Problems constructing product"),
+        ("[CH4:1]>>[CH5:1]", "rdkit cannot parse SMILES '[CH5:1]'"),
         ("[CH3:1][CH3:1]>>[CH3:1][CH3:1]", "atom map numbers [1] occur more than once"),
         ("C[OH:1]>>C[OH:1]", "an atom C in 'C[OH:1]' needs an atom map number"),
         ("[H][H]>>[H][H]", "an atom H in '[H][H]' needs an atom map number"),

@@ -1,24 +1,26 @@
-import re
 from collections import Counter
 
 import ase
 from rdkit import Chem
+from rdkit.Chem import rdChemReactions
 from rdkit.Chem.rdMolDescriptors import CalcMolFormula
 
 from molify.smiles2x import parse_smiles
 from molify.utils import conformers2ase, embed_conformers
 
 
-def _split_reaction(reaction: str) -> tuple[str, str]:
-    # The ">" of a dative bond "->" does not separate reactants from products.
-    parts = re.split(r"(?<!-)>", reaction)
-    if len(parts) != 3 or not parts[0] or not parts[2]:
-        raise ValueError(f"expected 'reactants>>products', got {reaction!r}")
-    if parts[1]:
-        raise ValueError(
-            f"agents are not supported, remove {parts[1]!r} from {reaction!r}"
-        )
-    return parts[0], parts[2]
+def _parse_reaction(reaction: str) -> tuple[str, str]:
+    """Return the SMILES of the reactants and of the products."""
+    parsed = rdChemReactions.ReactionFromSmarts(reaction, useSmiles=True)
+    if parsed.GetNumAgentTemplates():
+        raise ValueError(f"agents are not supported, remove them from {reaction!r}")
+    reactants, products = (
+        ".".join(Chem.MolToSmiles(mol, canonical=False) for mol in mols)
+        for mols in (parsed.GetReactants(), parsed.GetProducts())
+    )
+    if not reactants or not products:
+        raise ValueError(f"reactants or products are missing in {reaction!r}")
+    return reactants, products
 
 
 def _neighbor_number(atom: Chem.Atom) -> int:
@@ -136,7 +138,7 @@ def reaction2atoms(
     >>> str(keto.symbols), str(enol.symbols)
     ('C2OH4', 'C2OH4')
     """
-    sides = _split_reaction(reaction)
+    sides = _parse_reaction(reaction)
     mols = [_sort_atoms(parse_smiles(smiles), smiles) for smiles in sides]
     _check_same_atoms(*mols)
     for mol, smiles in zip(mols, sides, strict=True):
