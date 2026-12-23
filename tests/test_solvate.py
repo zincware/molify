@@ -121,6 +121,31 @@ def test_pack_tags():
     npt.assert_array_equal(atoms.get_tags(), [1, 2, 3, 1, 2, 3, 4, 5, 6, 7, 8])
 
 
+@pytest.mark.parametrize("methane_first", [True, False])
+@pytest.mark.parametrize(
+    ("key", "values", "water_default"),
+    [
+        ("occupancy", [0.5] * 5, [1.0] * 3),
+        ("bfactor", [1.0, 2.0, 3.0, 4.0, 5.0], [0.0] * 3),
+        ("residuenames", ["CH4"] * 5, ["MOL"] * 3),
+        ("residuenumbers", [7] * 5, [1] * 3),
+        ("atomtypes", ["CT", "HC", "HC", "HC", "HC"], ["O", "H", "H"]),
+    ],
+)
+def test_pack_fills_arrays_a_species_lacks(key, values, water_default, methane_first):
+    methane = smiles2conformers("C", 1)
+    methane[0].set_array(key, np.array(values))
+    water = smiles2conformers("O", 1)
+
+    if methane_first:
+        atoms = pack([methane, water], [1, 2], density=500)
+        expected = values + water_default * 2
+    else:
+        atoms = pack([water, methane], [2, 1], density=500)
+        expected = water_default * 2 + values
+    npt.assert_array_equal(atoms.arrays[key], expected)
+
+
 def test_pack_ratio():
     water = smiles2conformers("O", 1)
     # pack a cubic box

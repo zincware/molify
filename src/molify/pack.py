@@ -18,6 +18,14 @@ OBJ_OR_STR = t.Union[str, Chem.rdchem.Mol, ase.Atoms]
 OBJ_OR_STR_OR_LIST = t.Union[OBJ_OR_STR, t.List[t.Tuple[OBJ_OR_STR, float]]]
 FORMAT = t.Literal["pdb", "xyz"]
 
+# Defaults ASE uses when it writes a PDB file.
+_ARRAY_DEFAULTS = {
+    "occupancy": 1.0,
+    "bfactor": 0.0,
+    "residuenames": "MOL",
+    "residuenumbers": 1,
+}
+
 
 def _select_conformers(
     data: list[list[ase.Atoms]], counts: list[int], seed: int
@@ -108,10 +116,21 @@ def _combine_bonds(
     return bonds
 
 
+def _array_or_default(atoms: ase.Atoms, key: str) -> np.ndarray:
+    if key in atoms.arrays:
+        return atoms.arrays[key]
+    if key == "atomtypes":
+        return np.array(atoms.get_chemical_symbols())
+    return np.full(len(atoms), _ARRAY_DEFAULTS[key])
+
+
 def _extract_atom_arrays(
     selected_images: list[ase.Atoms], packed_atoms: ase.Atoms
 ) -> ase.Atoms:
-    """Extracts and adds relevant atom arrays (if present)
+    """Copy per-atom arrays, charges and tags of the molecules into the packed box.
+
+    An array that only some molecules have is filled with ASE's PDB defaults
+    for the others.
 
     Parameters
     ----------
@@ -125,22 +144,11 @@ def _extract_atom_arrays(
     ase.Atoms
         The packed ASE Atoms object with the copied arrays.
     """
-    array_keys = [
-        "occupancy",
-        "bfactor",
-        "residuenames",
-        "atomtypes",
-        "residuenumbers",
-    ]
-    for key in array_keys:
+    for key in (*_ARRAY_DEFAULTS, "atomtypes"):
         if any(key in atoms.arrays for atoms in selected_images):
-            if key in packed_atoms.arrays:
-                continue
-            all_arrays = [atoms.arrays.get(key) for atoms in selected_images]
-            concatenated_array = np.concatenate(
-                [arr for arr in all_arrays if arr is not None]
+            packed_atoms.arrays[key] = np.concatenate(
+                [_array_or_default(atoms, key) for atoms in selected_images]
             )
-            packed_atoms.arrays[key] = concatenated_array
 
     charges = np.concatenate([atom.get_initial_charges() for atom in selected_images])
     if any(charge != 0 for charge in charges):
