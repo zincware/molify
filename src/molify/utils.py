@@ -38,6 +38,7 @@ def _mark_octahedral_centers(mol: Chem.Mol) -> Chem.Mol:
             atom.SetIntProp("_chiralPermutation", 1)
     return mol
 
+
 # Above the distance at which ase2networkx guesses an I-I bond (3.3 Å).
 _MOLECULE_GAP = 4.0
 
