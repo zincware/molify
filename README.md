@@ -66,5 +66,18 @@ print(box)
 >>> Atoms(symbols='C10H44O12', pbc=True, cell=[8.4, 8.4, 8.4])
 ```
 
+## Selecting Atoms
+
+`molify.SMARTSSelector` describes a choice of atoms without needing a structure.
+Apply it to any structure to get one group of indices per match.
+
+```py
+from molify import SMARTSSelector
+
+water = SMARTSSelector("[OH2]", hydrogens="include")
+print(water.select(box)[:2])
+>>> [[0, 1, 2], [3, 4, 5]]
+```
+
 Many additional features are described in the
 [documentation](https://zincware.github.io/rdkit2ase/).
