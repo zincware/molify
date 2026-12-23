@@ -6,6 +6,7 @@ from molify.compress import compress
 from molify.networkx2x import networkx2ase, networkx2rdkit
 from molify.pack import pack
 from molify.rdkit2x import rdkit2ase, rdkit2networkx
+from molify.reaction2x import reaction2atoms
 from molify.repeat import repeat
 from molify.selector import AtomSelector, SMARTSSelector
 from molify.smiles2x import smiles2atoms, smiles2conformers
@@ -28,6 +29,7 @@ __all__ = [
     "smiles2atoms",
     "pack",
     "smiles2conformers",
+    "reaction2atoms",
     "compress",
     "repeat",
     "match_substructure",

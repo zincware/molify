@@ -1,4 +1,5 @@
 import io
+import itertools
 import numbers
 from collections.abc import Sized
 from typing import Literal, Optional, cast
@@ -17,7 +18,43 @@ from rdkit import Chem
 from rdkit.Chem import rdDistGeom
 from typing_extensions import deprecated
 
-from molify.constants import GraphAttr
+from molify.constants import GraphAttr, NodeAttr
+
+
+def _mark_octahedral_centers(mol: Chem.Mol) -> Chem.Mol:
+    """Copy ``mol`` with octahedral stereo on atoms with six single-atom ligands.
+
+    Without it RDKit embeds PF6- with F-P-F angles that are off by about 50
+    degrees. A stereo tag that is already set is kept.
+    """
+    mol = Chem.Mol(mol)
+    for atom in mol.GetAtoms():
+        if (
+            atom.GetDegree() == 6
+            and atom.GetChiralTag() == Chem.ChiralType.CHI_UNSPECIFIED
+            and all(ligand.GetDegree() == 1 for ligand in atom.GetNeighbors())
+        ):
+            atom.SetChiralTag(Chem.ChiralType.CHI_OCTAHEDRAL)
+            atom.SetIntProp("_chiralPermutation", 1)
+    return mol
+
+# Above the distance at which ase2networkx guesses an I-I bond (3.3 Å).
+_MOLECULE_GAP = 4.0
+
+
+def _separate_molecules(mol: Chem.Mol) -> None:
+    """Line up the molecules of every conformer along x, in place.
+
+    RDKit embeds each molecule around the origin, so they overlap.
+    """
+    molecules = [list(indices) for indices in Chem.GetMolFrags(mol)]
+    for conformer in mol.GetConformers():
+        positions = conformer.GetPositions()
+        for previous, current in itertools.pairwise(molecules):
+            start = positions[previous, 0].max() + _MOLECULE_GAP
+            positions[current, 0] += start - positions[current, 0].min()
+        for index, position in enumerate(positions):
+            conformer.SetAtomPosition(index, position)
 
 
 def embed_conformers(
@@ -29,6 +66,8 @@ def embed_conformers(
     useRandomCoords: bool,  # noqa N803
 ) -> None:
     """Embed conformers into ``mol`` in place.
+
+    Separate molecules, as in the SMILES ``A.B``, are lined up along x.
 
     Parameters
     ----------
@@ -52,20 +91,62 @@ def embed_conformers(
     ValueError
         If RDKit embeds fewer than ``numConfs`` conformers.
     """
-    embedded = len(
-        rdDistGeom.EmbedMultipleConfs(
-            mol,
-            numConfs=numConfs,
-            randomSeed=randomSeed,
-            maxAttempts=maxAttempts,
-            useRandomCoords=useRandomCoords,
-        )
+    marked = _mark_octahedral_centers(mol)
+    rdDistGeom.EmbedMultipleConfs(
+        marked,
+        numConfs=numConfs,
+        randomSeed=randomSeed,
+        maxAttempts=maxAttempts,
+        useRandomCoords=useRandomCoords,
     )
+    mol.RemoveAllConformers()
+    for conformer in marked.GetConformers():
+        mol.AddConformer(conformer)
+    embedded = mol.GetNumConformers()
     if embedded < numConfs:
         message = f"rdkit embedded {embedded} of {numConfs} conformers of {smiles!r}"
         if not useRandomCoords:
             message += "; random starting coordinates often embed large molecules"
         raise ValueError(message)
+    _separate_molecules(mol)
+
+
+def conformers2ase(mol: Chem.Mol, smiles: str) -> list[ase.Atoms]:
+    """Convert every conformer of ``mol`` to an ASE Atoms object.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule with explicit hydrogens and at least one conformer.
+    smiles : str
+        Stored as ``info['smiles']``.
+
+    Returns
+    -------
+    list[ase.Atoms]
+        One structure per conformer, in the atom order of ``mol``. Initial
+        charges and ``arrays['atom_map']`` are set only if an atom has a
+        formal charge or an atom map number.
+    """
+    numbers = [atom.GetAtomicNum() for atom in mol.GetAtoms()]
+    charges = [atom.GetFormalCharge() for atom in mol.GetAtoms()]
+    atom_map = [atom.GetAtomMapNum() for atom in mol.GetAtoms()]
+    bonds = [
+        (bond.GetBeginAtomIdx(), bond.GetEndAtomIdx(), bond.GetBondTypeAsDouble())
+        for bond in mol.GetBonds()
+    ]
+
+    images = []
+    for conformer in mol.GetConformers():
+        atoms = ase.Atoms(positions=conformer.GetPositions(), numbers=numbers)
+        atoms.info[GraphAttr.SMILES] = smiles
+        atoms.info[GraphAttr.CONNECTIVITY] = list(bonds)
+        if any(charges):
+            atoms.set_initial_charges(charges)
+        if any(atom_map):
+            atoms.set_array(NodeAttr.ATOM_MAP.value, np.array(atom_map))
+        images.append(atoms)
+    return images
 
 
 def _is_atom_index(value) -> bool:
