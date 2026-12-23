@@ -39,7 +39,7 @@ print(atoms)
 
 ## Reactions
 
-`molify.reaction2atoms` reads a reaction SMILES with atom map numbers and returns reactants and products with the same atom order, as a NEB calculation needs. The two structures are not aligned.
+`molify.reaction2atoms` reads a reaction SMILES with atom map numbers and returns reactants and products with the same atom order. The two structures are not aligned.
 
 ```py
 from molify import reaction2atoms
