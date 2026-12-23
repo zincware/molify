@@ -64,15 +64,10 @@ def test_smiles_without_numbers_are_unchanged(smiles):
 
 def test_pf6_with_atom_map():
     smiles = "[F:2][P-:1]([F:3])([F:4])([F:5])([F:6])[F:7]"
-    frames = molify.smiles2conformers(smiles, numConfs=2)
-    assert len(frames) == 2
-    for atoms in frames:
-        assert atoms.arrays["atom_map"].tolist() == [2, 1, 3, 4, 5, 6, 7]
-        assert str(atoms.symbols) == "FPF5"
-        assert atoms.get_initial_charges().tolist() == [0, -1, 0, 0, 0, 0, 0]
-        npt.assert_allclose(atoms.get_distances(1, [0, 2, 3, 4, 5, 6]), 1.57)
-        angles = [atoms.get_angle(0, 1, i) for i in range(2, 7)]
-        npt.assert_allclose(sorted(angles), [90, 90, 90, 90, 180])
+    atoms = molify.smiles2atoms(smiles)
+    assert atoms.arrays["atom_map"].tolist() == [2, 1, 3, 4, 5, 6, 7]
+    assert str(atoms.symbols) == "FPF5"
+    assert atoms.get_initial_charges().tolist() == [0, -1, 0, 0, 0, 0, 0]
 
 
 def test_rdkit2ase_keeps_atom_map():

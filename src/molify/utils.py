@@ -20,6 +20,24 @@ from typing_extensions import deprecated
 from molify.constants import GraphAttr, NodeAttr
 
 
+def _mark_octahedral_centers(mol: Chem.Mol) -> Chem.Mol:
+    """Copy ``mol`` with octahedral stereo on atoms with six single-atom ligands.
+
+    Without it RDKit embeds PF6- with F-P-F angles that are off by about 50
+    degrees. A stereo tag that is already set is kept.
+    """
+    mol = Chem.Mol(mol)
+    for atom in mol.GetAtoms():
+        if (
+            atom.GetDegree() == 6
+            and atom.GetChiralTag() == Chem.ChiralType.CHI_UNSPECIFIED
+            and all(ligand.GetDegree() == 1 for ligand in atom.GetNeighbors())
+        ):
+            atom.SetChiralTag(Chem.ChiralType.CHI_OCTAHEDRAL)
+            atom.SetIntProp("_chiralPermutation", 1)
+    return mol
+
+
 def embed_conformers(
     mol: Chem.Mol,
     smiles: str,
@@ -52,15 +70,18 @@ def embed_conformers(
     ValueError
         If RDKit embeds fewer than ``numConfs`` conformers.
     """
-    embedded = len(
-        rdDistGeom.EmbedMultipleConfs(
-            mol,
-            numConfs=numConfs,
-            randomSeed=randomSeed,
-            maxAttempts=maxAttempts,
-            useRandomCoords=useRandomCoords,
-        )
+    marked = _mark_octahedral_centers(mol)
+    rdDistGeom.EmbedMultipleConfs(
+        marked,
+        numConfs=numConfs,
+        randomSeed=randomSeed,
+        maxAttempts=maxAttempts,
+        useRandomCoords=useRandomCoords,
     )
+    mol.RemoveAllConformers()
+    for conformer in marked.GetConformers():
+        mol.AddConformer(conformer)
+    embedded = mol.GetNumConformers()
     if embedded < numConfs:
         message = f"rdkit embedded {embedded} of {numConfs} conformers of {smiles!r}"
         if not useRandomCoords:

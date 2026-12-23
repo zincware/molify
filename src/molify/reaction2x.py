@@ -5,7 +5,8 @@ import ase
 from rdkit import Chem
 from rdkit.Chem.rdMolDescriptors import CalcMolFormula
 
-from molify.smiles2x import embed_atoms, parse_smiles
+from molify.smiles2x import parse_smiles
+from molify.utils import conformers2ase, embed_conformers
 
 
 def _split_reaction(reaction: str) -> tuple[str, str]:
@@ -138,8 +139,9 @@ def reaction2atoms(
     sides = _split_reaction(reaction)
     mols = [_sort_atoms(parse_smiles(smiles), smiles) for smiles in sides]
     _check_same_atoms(*mols)
+    for mol, smiles in zip(mols, sides, strict=True):
+        embed_conformers(mol, smiles, 1, seed, 1000, useRandomCoords)
     reactant, product = (
-        embed_atoms(mol, smiles, 1, seed, 1000, useRandomCoords)[0]
-        for mol, smiles in zip(mols, sides, strict=True)
+        conformers2ase(mol, smiles)[0] for mol, smiles in zip(mols, sides, strict=True)
     )
     return reactant, product
