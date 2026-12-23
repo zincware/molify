@@ -41,6 +41,11 @@ def rdkit2ase(
     ValueError
         If RDKit fails to embed ``mol``.
 
+    Notes
+    -----
+    Separate molecules in ``mol`` are lined up along x, 4 Å apart. Use
+    :func:`molify.pack` for a realistic arrangement.
+
     Examples
     --------
     >>> from rdkit import Chem

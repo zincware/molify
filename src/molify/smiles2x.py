@@ -101,6 +101,9 @@ def smiles2conformers(
     An atom with six single-atom ligands, such as phosphorus in PF6-, is
     embedded as an octahedral center.
 
+    The molecules of a SMILES such as ``CCO.O`` are lined up along x, 4 Å apart.
+    Use :func:`molify.pack` for a realistic arrangement.
+
     Each Atoms object in the returned list includes:
     - Atomic positions
     - Atomic numbers
