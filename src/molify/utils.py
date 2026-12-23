@@ -17,7 +17,7 @@ from rdkit import Chem
 from rdkit.Chem import rdDistGeom
 from typing_extensions import deprecated
 
-from molify.constants import GraphAttr
+from molify.constants import GraphAttr, NodeAttr
 
 
 def embed_conformers(
@@ -66,6 +66,44 @@ def embed_conformers(
         if not useRandomCoords:
             message += "; random starting coordinates often embed large molecules"
         raise ValueError(message)
+
+
+def conformers2ase(mol: Chem.Mol, smiles: str) -> list[ase.Atoms]:
+    """Convert every conformer of ``mol`` to an ASE Atoms object.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule with explicit hydrogens and at least one conformer.
+    smiles : str
+        Stored as ``info['smiles']``.
+
+    Returns
+    -------
+    list[ase.Atoms]
+        One structure per conformer, in the atom order of ``mol``. Initial
+        charges and ``arrays['atom_map']`` are set only if an atom has a
+        formal charge or an atom map number.
+    """
+    numbers = [atom.GetAtomicNum() for atom in mol.GetAtoms()]
+    charges = [atom.GetFormalCharge() for atom in mol.GetAtoms()]
+    atom_map = [atom.GetAtomMapNum() for atom in mol.GetAtoms()]
+    bonds = [
+        (bond.GetBeginAtomIdx(), bond.GetEndAtomIdx(), bond.GetBondTypeAsDouble())
+        for bond in mol.GetBonds()
+    ]
+
+    images = []
+    for conformer in mol.GetConformers():
+        atoms = ase.Atoms(positions=conformer.GetPositions(), numbers=numbers)
+        atoms.info[GraphAttr.SMILES] = smiles
+        atoms.info[GraphAttr.CONNECTIVITY] = list(bonds)
+        if any(charges):
+            atoms.set_initial_charges(charges)
+        if any(atom_map):
+            atoms.set_array(NodeAttr.ATOM_MAP.value, np.array(atom_map))
+        images.append(atoms)
+    return images
 
 
 def _is_atom_index(value) -> bool:

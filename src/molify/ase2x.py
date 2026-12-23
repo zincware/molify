@@ -17,6 +17,12 @@ except ImportError:
 _NON_BONDING_ATOMIC_NUMBERS = (3, 11, 19, 37, 55, 87)
 
 
+def _add_atom_map(graph: nx.Graph, atoms: ase.Atoms) -> None:
+    if NodeAttr.ATOM_MAP in atoms.arrays:
+        atom_map = atoms.arrays[NodeAttr.ATOM_MAP].tolist()
+        nx.set_node_attributes(graph, dict(enumerate(atom_map)), NodeAttr.ATOM_MAP)
+
+
 def _create_graph_from_connectivity(
     atoms: ase.Atoms, connectivity, charges
 ) -> nx.Graph:
@@ -38,6 +44,8 @@ def _create_graph_from_connectivity(
                 NodeAttr.CHARGE: charges[i],
             },
         )
+
+    _add_atom_map(graph, atoms)
 
     for i, j, bond_order in connectivity:
         graph.add_edge(i, j, **{EdgeAttr.BOND_ORDER: bond_order})
@@ -102,6 +110,7 @@ def _add_node_properties(graph: nx.Graph, atoms: ase.Atoms, charges):
         graph.nodes[i][NodeAttr.CHARGE] = float(charges[i])
         if atom.number in _NON_BONDING_ATOMIC_NUMBERS:
             graph.nodes[i][NodeAttr.CHARGE] = 1.0
+    _add_atom_map(graph, atoms)
 
 
 def ase2networkx(
@@ -147,6 +156,7 @@ def ase2networkx(
         * atomic_number: Element atomic number (int)
         * original_index: Index in original Atoms object (int)
         * charge: Formal charge (float)
+        * atom_map: Atom map number (int), if ``atoms.arrays`` has ``atom_map``
     - Edges represent bonds with:
         * bond_order: Bond order (float or None if unknown)
     - Graph properties include:
@@ -213,7 +223,8 @@ def ase2rdkit(atoms: ase.Atoms, suggestions: list[str] | None = None) -> Chem.Mo
     Returns
     -------
     rdkit.Chem.Mol
-        The resulting RDKit molecule with bond orders determined.
+        The resulting RDKit molecule with bond orders determined. Atoms carry
+        the atom map numbers of ``atoms.arrays["atom_map"]`` if it is set.
 
     Examples
     --------

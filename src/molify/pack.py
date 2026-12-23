@@ -9,7 +9,7 @@ import numpy as np
 from ase.io.proteindatabank import write_proteindatabank
 from rdkit import Chem
 
-from molify.constants import GraphAttr
+from molify.constants import GraphAttr, NodeAttr
 from molify.utils import calculate_box_dimensions, read_connectivity
 
 log = logging.getLogger(__name__)
@@ -18,12 +18,13 @@ OBJ_OR_STR = t.Union[str, Chem.rdchem.Mol, ase.Atoms]
 OBJ_OR_STR_OR_LIST = t.Union[OBJ_OR_STR, t.List[t.Tuple[OBJ_OR_STR, float]]]
 FORMAT = t.Literal["pdb", "xyz"]
 
-# Defaults ASE uses when it writes a PDB file.
+# All but atom_map are the defaults ASE uses when it writes a PDB file.
 _ARRAY_DEFAULTS = {
     "occupancy": 1.0,
     "bfactor": 0.0,
     "residuenames": "MOL",
     "residuenumbers": 1,
+    NodeAttr.ATOM_MAP.value: 0,
 }
 
 
@@ -129,8 +130,8 @@ def _extract_atom_arrays(
 ) -> ase.Atoms:
     """Copy per-atom arrays, charges and tags of the molecules into the packed box.
 
-    An array that only some molecules have is filled with ASE's PDB defaults
-    for the others.
+    An array that only some molecules have is filled with a default for the
+    others.
 
     Parameters
     ----------

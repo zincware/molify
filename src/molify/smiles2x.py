@@ -3,7 +3,9 @@ import numpy as np
 from rdkit import Chem
 
 from molify.constants import GraphAttr
-from molify.utils import embed_conformers
+from molify.utils import conformers2ase, embed_conformers
+
+_PF6_SMILES = "F[P-](F)(F)(F)(F)F"
 
 
 def get_pf6() -> ase.Atoms:
@@ -26,10 +28,40 @@ def get_pf6() -> ase.Atoms:
     atoms = ase.Atoms(symbols=symbols, positions=positions)
 
     atoms.info[GraphAttr.CONNECTIVITY] = [(0, i, 1.0) for i in range(1, 7)]
-    atoms.info[GraphAttr.SMILES] = "F[P-](F)(F)(F)(F)F"
+    atoms.info[GraphAttr.SMILES] = _PF6_SMILES
     atoms.set_initial_charges([-1] + [0] * 6)
 
     return atoms
+
+
+def parse_smiles(smiles: str) -> Chem.Mol:
+    """Parse ``smiles`` and add hydrogens, keeping those with an atom map number."""
+    parser = Chem.SmilesParserParams()
+    parser.removeHs = False
+    mol = Chem.MolFromSmiles(smiles, parser)
+    if mol is None:
+        raise ValueError(f"rdkit cannot parse SMILES {smiles!r}")
+    remover = Chem.RemoveHsParameters()
+    remover.removeMapped = False
+    return Chem.AddHs(Chem.RemoveHs(mol, remover))
+
+
+def _is_pf6(mol: Chem.Mol) -> bool:
+    mol = Chem.Mol(mol)
+    for atom in mol.GetAtoms():
+        atom.SetAtomMapNum(0)
+    return Chem.MolToSmiles(mol) == _PF6_SMILES
+
+
+def _place_pf6(mol: Chem.Mol, numConfs: int) -> None:  # noqa N803
+    """Give ``mol`` the coordinates of :func:`get_pf6` in its own atom order."""
+    phosphorus, *fluorines = get_pf6().positions
+    conformer = Chem.Conformer(mol.GetNumAtoms())
+    for atom in mol.GetAtoms():
+        position = phosphorus if atom.GetSymbol() == "P" else fluorines.pop(0)
+        conformer.SetAtomPosition(atom.GetIdx(), position)
+    for _ in range(numConfs):
+        mol.AddConformer(conformer, assignId=True)
 
 
 def smiles2atoms(
@@ -63,7 +95,8 @@ def smiles2atoms(
     Notes
     -----
     This is a convenience wrapper around smiles2conformers that returns
-    just the first conformer.
+    just the first conformer. See there for the atom order and for SMILES with
+    atom map numbers.
 
     Examples
     --------
@@ -122,6 +155,17 @@ def smiles2conformers(
     - SMILES string in the info dictionary
     - Connectivity information in the info dictionary
     - Formal charges when present
+    - Atom map numbers in ``arrays["atom_map"]`` when present, 0 for atoms
+      without one
+
+    Atoms keep the order of the SMILES string, except in PF6- without atom map
+    numbers, where phosphorus comes first. Hydrogens without an atom map number
+    follow at the end; hydrogens with one, as in ``[H:2][O:1]C``, keep their
+    place.
+
+    A bracket atom has only the hydrogens it states: ``[CH3:1]`` is a methyl
+    group, ``[C:1]`` a bare carbon atom. In SMARTS, ``[C:1]`` is any aliphatic
+    carbon.
 
     Examples
     --------
@@ -132,41 +176,17 @@ def smiles2conformers(
     3
     >>> all(isinstance(atoms, ase.Atoms) for atoms in frames)
     True
+    >>> water = smiles2conformers("[H:3][O:1][H:2]", numConfs=1)[0]
+    >>> water.arrays["atom_map"].tolist()
+    [3, 1, 2]
     """
-    mol = Chem.MolFromSmiles(smiles)
-    if mol is None:
-        raise ValueError(f"rdkit cannot parse SMILES {smiles!r}")
-    if Chem.MolToSmiles(mol, canonical=True) == "F[P-](F)(F)(F)(F)F":
-        return [get_pf6()] * numConfs
-
-    mol = Chem.AddHs(mol)
-    embed_conformers(mol, smiles, numConfs, randomSeed, maxAttempts, useRandomCoords)
-
-    images: list[ase.Atoms] = []
-    charges = [atom.GetFormalCharge() for atom in mol.GetAtoms()]
-    if not any(charge != 0 for charge in charges):
-        charges = None
-
-    # collect the bond information
-    bonds = []
-    for bond in mol.GetBonds():
-        bonds.append(
-            (
-                bond.GetBeginAtomIdx(),
-                bond.GetEndAtomIdx(),
-                bond.GetBondTypeAsDouble(),
-            )
+    mol = parse_smiles(smiles)
+    if _is_pf6(mol):
+        if not any(atom.GetAtomMapNum() for atom in mol.GetAtoms()):
+            return [get_pf6()] * numConfs
+        _place_pf6(mol, numConfs)
+    else:
+        embed_conformers(
+            mol, smiles, numConfs, randomSeed, maxAttempts, useRandomCoords
         )
-
-    for conf in mol.GetConformers():
-        atoms = ase.Atoms(
-            positions=conf.GetPositions(),
-            numbers=[atom.GetAtomicNum() for atom in mol.GetAtoms()],
-        )
-        atoms.info[GraphAttr.SMILES] = smiles
-        atoms.info[GraphAttr.CONNECTIVITY] = bonds
-        if charges is not None:
-            atoms.set_initial_charges(charges)
-        images.append(atoms)
-
-    return images
+    return conformers2ase(mol, smiles)
