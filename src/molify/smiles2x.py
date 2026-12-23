@@ -116,6 +116,9 @@ def smiles2conformers(
     Special handling is included for PF6- (hexafluorophosphate) which
     is treated as a special case.
 
+    The molecules of a SMILES such as ``CCO.O`` are lined up along x, 4 Å apart.
+    Use :func:`molify.pack` for a realistic arrangement.
+
     Each Atoms object in the returned list includes:
     - Atomic positions
     - Atomic numbers

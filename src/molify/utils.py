@@ -1,4 +1,5 @@
 import io
+import itertools
 import numbers
 from collections.abc import Sized
 from typing import Literal, Optional, cast
@@ -19,6 +20,24 @@ from typing_extensions import deprecated
 
 from molify.constants import GraphAttr
 
+# Above the distance at which ase2networkx guesses an I-I bond (3.3 Å).
+_MOLECULE_GAP = 4.0
+
+
+def _separate_molecules(mol: Chem.Mol) -> None:
+    """Line up the molecules of every conformer along x, in place.
+
+    RDKit embeds each molecule around the origin, so they overlap.
+    """
+    molecules = [list(indices) for indices in Chem.GetMolFrags(mol)]
+    for conformer in mol.GetConformers():
+        positions = conformer.GetPositions()
+        for previous, current in itertools.pairwise(molecules):
+            start = positions[previous, 0].max() + _MOLECULE_GAP
+            positions[current, 0] += start - positions[current, 0].min()
+        for index, position in enumerate(positions):
+            conformer.SetAtomPosition(index, position)
+
 
 def embed_conformers(
     mol: Chem.Mol,
@@ -29,6 +48,8 @@ def embed_conformers(
     useRandomCoords: bool,  # noqa N803
 ) -> None:
     """Embed conformers into ``mol`` in place.
+
+    Separate molecules, as in the SMILES ``A.B``, are lined up along x.
 
     Parameters
     ----------
@@ -66,6 +87,7 @@ def embed_conformers(
         if not useRandomCoords:
             message += "; random starting coordinates often embed large molecules"
         raise ValueError(message)
+    _separate_molecules(mol)
 
 
 def _is_atom_index(value) -> bool:
