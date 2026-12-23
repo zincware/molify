@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.10"
 resolution-markers = [
     "python_full_version >= '3.12'",
@@ -1786,7 +1786,7 @@ requires-dist = [
     { name = "matplotlib", specifier = ">=3.10.1" },
     { name = "networkx", specifier = ">=3.4.2" },
     { name = "packmol", specifier = ">=21.1.2" },
-    { name = "rdkit", specifier = ">=2024" },
+    { name = "rdkit", specifier = ">=2025.9.2" },
     { name = "typer", specifier = ">=0.27.1" },
     { name = "typing-extensions", specifier = ">=4.15.0" },
     { name = "vesin", marker = "extra == 'vesin'", specifier = ">=0.3.7" },

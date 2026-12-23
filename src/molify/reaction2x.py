@@ -11,7 +11,7 @@ from molify.utils import conformers2ase, embed_conformers
 
 def _parse_reaction(reaction: str) -> tuple[str, str]:
     """Return the SMILES of the reactants and of the products."""
-    parsed = rdChemReactions.ReactionFromSmarts(reaction, useSmiles=True)
+    parsed = rdChemReactions.ReactionFromSmiles(reaction)
     if parsed.GetNumAgentTemplates():
         raise ValueError(f"agents are not supported, remove them from {reaction!r}")
     reactants, products = (
