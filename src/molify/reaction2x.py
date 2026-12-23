@@ -125,7 +125,7 @@ def reaction2atoms(
     The two structures are embedded separately and not aligned. Before
     interpolating between them:
 
-    - Align the structures. Molecules on the same side can overlap.
+    - Align the structures.
     - Check hydrogens without a number that share an atom. Which one comes
       first is arbitrary, so two of them can be swapped between the sides.
 
