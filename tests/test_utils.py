@@ -236,3 +236,25 @@ def test_suggestions2networkx():
 
     assert graphs[1].number_of_nodes() == 4  # pbc and cell
     assert graphs[1].number_of_edges() == 3
+
+
+@pytest.mark.parametrize(
+    "smiles",
+    [
+        "CC(=O)[O-]",  # Acetate
+        "[O-]C(=O)c1ccccc1",  # Benzoate
+        "OS(=O)(=O)[O-]",  # Hydrogen sulfate
+        "[O-]S(=O)(=O)[O-]",  # Sulfate
+        "[O-]c1ccccc1",  # Phenolate
+        "[OH-]",  # Hydroxide
+    ],
+)
+def test_rdkit_determine_bonds_anions_without_initial_charges(smiles: str):
+    """Failed charge attempts must not leak bonds into the next attempt."""
+    atoms = molify.smiles2atoms(smiles)
+    del atoms.info["connectivity"]
+    atoms.set_initial_charges(None)
+    mol = rdkit_determine_bonds(atoms)
+
+    target_mol = rdkit.Chem.AddHs(rdkit.Chem.MolFromSmiles(smiles))
+    assert rdkit.Chem.MolToSmiles(mol) == rdkit.Chem.MolToSmiles(target_mol)

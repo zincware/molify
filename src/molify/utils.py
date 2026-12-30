@@ -394,12 +394,15 @@ def rdkit_determine_bonds(unwrapped_atoms: ase.Atoms) -> rdkit.Chem.Mol:
         ):
             return rdkit.Chem.MolFromSmiles("F[P-](F)(F)(F)(F)F")
     for charge in [0, 1, -1, 2, -2]:
+        # A failed attempt leaves its bonds and charges in the molecule, so
+        # each charge is tried on a fresh copy.
+        attempt = rdkit.Chem.Mol(mol)
         try:
             rdkit.Chem.rdDetermineBonds.DetermineBonds(
-                mol,
+                attempt,
                 charge=int(sum(unwrapped_atoms.get_initial_charges())) + charge,
             )
-            return mol
+            return attempt
         except ValueError:
             pass
     else:
